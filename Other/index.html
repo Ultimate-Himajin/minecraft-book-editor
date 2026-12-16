@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ゲーム・日課リンク一括オープン</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #121212;
+            color: #ffffff;
+        }
+        button {
+            font-size: 18px;
+            font-weight: bold;
+            padding: 20px 40px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            cursor: pointer;
+        }
+        button:active {
+            background-color: #45a049;
+            transform: scale(0.98);
+        }
+    </style>
+</head>
+<body>
+
+    <button onclick="openAllLinks()">全リンクを一括オープン</button>
+
+    <script>
+        function openAllLinks() {
+            const urls = [
+                "https://9db.jp/pokemongo/data/9886",
+                "https://gamewith.jp/nte/554142",
+                "https://gamewith.jp/houkaistarrail/article/show/396232",
+                "https://gamewith.jp/genshin/article/show/231856",
+                "https://act.hoyolab.com/bbs/event/signin/hkrpg/e202303301540311.html?act_id=e202303301540311&bbs_auth_required=true&bbs_presentation_style=fullscreen&lang=ja-jp&utm_source=share&utm_medium=link&utm_campaign=web",
+                "https://act.hoyolab.com/ys/event/signin-sea-v3/index.html?act_id=e202102251931481&lang=ja-jp",
+                "https://x.com/search?q=%E3%83%96%E3%83%AD%E3%82%B9%E3%82%BF%E3%80%80%E3%82%B3%E3%83%BC%E3%83%89&src=typed_query&f=live",
+                "https://store.supercell.com/ja/brawlstars",
+
+"https://store.pokemongo.com/ja"
+            ];
+            
+            urls.forEach(url => {
+                window.open(url, '_blank');
+            });
+        }
+    </script>
+
+</body>
+</html>
