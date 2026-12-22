@@ -9,7 +9,8 @@
 *{box-sizing:border-box}
 body{margin:0;height:100vh;overflow:hidden}
 #app{height:100%;display:flex;flex-direction:column}
-#tabbar{height:48px;flex:none;display:flex;align-items:center;gap:5px;padding:6px 10px;background:#20242b;color:#fff;box-shadow:0 2px 8px #0002;z-index:10000;position:relative}
+#tabbar{height:48px;flex:none;display:flex;align-items:center;gap:5px;padding:6px 10px;background:#20242b;color:#fff;box-shadow:0 2px 8px #0002;z-index:10000;position:relative;transition:background .15s}
+#tabbar.drop-active{background:#2b4a7a;box-shadow:0 0 0 2px #3478ed inset}
 #tabs{display:flex;flex-direction:row;align-items:center;gap:5px;flex:1;min-width:0;overflow:hidden}
 .tab{height:34px;min-width:112px;max-width:220px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:7px;background:#343b46;color:#e9edf2;cursor:pointer;user-select:none;flex:none;transition:transform .12s,opacity .12s}
 .tab.active{background:#f3f5f8;color:#20242b}
@@ -26,13 +27,14 @@ body{margin:0;height:100vh;overflow:hidden}
 .window{position:absolute;left:calc(50% - 210px);top:calc(50% - 145px);width:420px;height:290px;min-width:230px;min-height:150px;background:white;border:1px solid #cbd2dc;border-radius:10px;box-shadow:0 12px 34px #1e293b30;display:flex;flex-direction:column;overflow:hidden}
 .window.focused{border-color:#8498b8;box-shadow:0 14px 38px #1e293b40}
 .window.docked{border-radius:0;box-shadow:0 0 0 1px #cbd2dc}
+.window.tab-target{outline:2px solid #3478ed;outline-offset:-2px}
 .titlebar{height:40px;flex:none;background:#e9edf3;display:flex;align-items:center;padding:0 9px 0 13px;gap:8px;cursor:grab;user-select:none;touch-action:none}
 .titlebar:active{cursor:grabbing}
 .wintitle{font-size:13px;font-weight:650;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .winclose{border:0;background:transparent;font-size:20px;line-height:1;color:#586273;cursor:pointer;width:28px;height:28px;border-radius:5px}
 .winclose:hover{background:#d7dde6}
-.content{padding:18px;overflow:auto;flex:1;font-size:14px;color:#4b5563}
-.content iframe{width:100%;height:100%;border:0}
+.content{padding:18px;overflow:auto;flex:1;font-size:14px;color:#4b5563;display:flex;flex-direction:column}
+.content iframe{width:100%;height:100%;border:0;flex:1}
 .handle{position:absolute;z-index:3}
 .handle.e{right:0;top:40px;bottom:0;width:7px;cursor:ew-resize}
 .handle.w{left:0;top:40px;bottom:0;width:7px;cursor:ew-resize}
@@ -60,7 +62,7 @@ body{margin:0;height:100vh;overflow:hidden}
   </nav>
   <main id="workspace">
     <div id="dockguide"><div class="dockzone" id="dockleft"></div><div class="dockzone" id="dockright"></div></div>
-    <div id="hint">タブをドラッグで並べ替え・下にドラッグでウィンドウ化・ウィンドウをタブ付近へでタブ化</div>
+    <div id="hint">タブをドラッグで並べ替え・下にドラッグでウィンドウ化・ウィンドウをタブバーへでタブ化</div>
   </main>
 </div>
 <script>
@@ -81,6 +83,19 @@ function createTab(page,name){
   const id=nextTab++;
   tabs.push({id,name:name||('タブ'+id),page:page||null,windows:[]});
   activeTab=id;
+  // ページ付きタブは、そのページを表示するウィンドウを1つ自動生成
+  if(page){
+    const t=tabs[tabs.length-1];
+    t.windows.push({
+      id:nextWin++,
+      title:name,
+      page:page,
+      x:14,y:14,
+      width:Math.max(320,workspace.clientWidth-28),
+      height:Math.max(200,workspace.clientHeight-28),
+      dock:null
+    });
+  }
   renderTabs();renderWindows();
 }
 function current(){return tabs.find(t=>t.id===activeTab)}
@@ -100,7 +115,6 @@ function renderTabs(){
     x.textContent='×';x.title='タブを閉じる';
     x.onclick=e=>{e.stopPropagation();closeTab(t.id)};
     el.append(x);
-    // タブドラッグ開始
     el.addEventListener('pointerdown',e=>startTabDrag(e,t,el));
     tabsEl.append(el);
   });
@@ -134,18 +148,15 @@ function tabDragMove(e){
 
   // 下方向に十分移動したらウィンドウ化
   if(!tabDrag.win && dy>70){
-    // タブからウィンドウへ
     const rect=tabDrag.rect;
     const w={id:nextWin++,title:tabDrag.t.name,page:tabDrag.t.page,
              x:clamp(e.clientX-rect.width/2,0,workspace.clientWidth-420),
              y:clamp(e.clientY-20,0,workspace.clientHeight-290),
              width:420,height:290,dock:null};
-    // タブから削除
     const idx=tabs.findIndex(x=>x.id===tabDrag.t.id);
     tabs.splice(idx,1);
     if(activeTab===tabDrag.t.id)activeTab=tabs.length?tabs[Math.max(0,idx-1)].id:null;
     renderTabs();
-    // ウィンドウとして表示
     tabDrag.win=w;
     tabDrag.winEl=createWindowElement(w);
     workspace.append(tabDrag.winEl);
@@ -155,13 +166,10 @@ function tabDragMove(e){
   }
 
   if(tabDrag.win){
-    // ウィンドウをドラッグ
     const w=tabDrag.win,el=tabDrag.winEl;
     w.x=clamp(e.clientX-tabDrag.rect.width/2,0,Math.max(0,workspace.clientWidth-w.width));
     w.y=clamp(e.clientY-20,0,Math.max(0,workspace.clientHeight-42));
     el.style.left=w.x+'px';el.style.top=w.y+'px';
-    // タブ付近に近づいたらタブ化のヒント
-    const wsRect=workspace.getBoundingClientRect();
     const tabbarRect=tabbar.getBoundingClientRect();
     const nearTabbar=e.clientY<tabbarRect.bottom+40;
     el.style.outline=nearTabbar?'2px solid #3478ed':'';
@@ -180,13 +188,11 @@ function tabDragMove(e){
   }
   const fromIdx=tabs.findIndex(x=>x.id===tabDrag.t.id);
   if(targetIdx!==fromIdx && targetIdx!==fromIdx+1){
-    // 並べ替え
     const [item]=tabs.splice(fromIdx,1);
     let insertIdx=targetIdx;
     if(fromIdx<targetIdx)insertIdx--;
     tabs.splice(insertIdx,0,item);
     renderTabs();
-    // 再取得
     tabDrag.el=tabsEl.querySelector(`[data-tab="${tabDrag.t.id}"]`);
   }
   if(els[targetIdx])els[targetIdx].classList.add('drop-target');
@@ -198,21 +204,16 @@ function tabDragUp(e){
   if(tabDrag.win){
     const w=tabDrag.win,el=tabDrag.winEl;
     el.style.outline='';
-    // タブバー付近ならタブ化
     const tabbarRect=tabbar.getBoundingClientRect();
     if(e.clientY<tabbarRect.bottom+40){
-      // ウィンドウをタブに戻す
       const t={id:nextTab++,name:w.title,page:w.page,windows:[]};
       tabs.push(t);
       activeTab=t.id;
       el.remove();
       tabDrag.win=null;
       renderTabs();renderWindows();
-    }else{
-      // ウィンドウとして確定（既にDOMにある）
     }
   }else{
-    // タブドラッグ終了
     document.querySelectorAll('.tab.drop-target').forEach(x=>x.classList.remove('drop-target'));
   }
   tabDrag=null;
@@ -299,10 +300,11 @@ function pointerMove(e){
     const left=e.clientX-rect.left<32,right=rect.right-e.clientX<32;
     document.querySelector('#dockleft').classList.toggle('show',left);
     document.querySelector('#dockright').classList.toggle('show',right);
-    // タブバー付近ならタブ化のヒント
+    // タブバー上ならハイライト
     const tabbarRect=tabbar.getBoundingClientRect();
-    const nearTabbar=e.clientY<tabbarRect.bottom+40;
-    el.style.outline=nearTabbar?'2px solid #3478ed':'';
+    const overTabbar=e.clientY<tabbarRect.bottom;
+    el.classList.toggle('tab-target',overTabbar);
+    tabbar.classList.toggle('drop-active',overTabbar);
   }
   if(resize){
     const {w,el,dir,startX,startY,ox,oy,ow,oh}=resize,dx=e.clientX-startX,dy=e.clientY-startY;
@@ -315,7 +317,25 @@ function pointerMove(e){
 function pointerUp(e){
   if(drag){
     const {w,el,rect}=drag;
-    el.style.outline='';
+    el.classList.remove('tab-target');
+    tabbar.classList.remove('drop-active');
+    // タブバー上ならタブ化
+    const tabbarRect=tabbar.getBoundingClientRect();
+    if(e.clientY<tabbarRect.bottom){
+      const t=current();
+      if(t){
+        const newTab={id:nextTab++,name:w.title,page:w.page,windows:[]};
+        tabs.push(newTab);
+        activeTab=newTab.id;
+        t.windows=t.windows.filter(x=>x.id!==w.id);
+        el.remove();
+        renderTabs();renderWindows();
+      }
+      drag=null;
+      document.querySelector('#dockguide').style.display='none';
+      document.querySelectorAll('.dockzone').forEach(x=>x.classList.remove('show'));
+      return;
+    }
     const edge=e.clientX-rect.left<32?'left':rect.right-e.clientX<32?'right':null;
     if(edge){
       w.dock=edge;
@@ -325,21 +345,6 @@ function pointerUp(e){
       Object.assign(el.style,{left:w.x+'px',top:'0px',height:w.height+'px'});
     }else if(w.dock){
       w.dock=null;el.classList.remove('docked');
-    }
-    // タブバー付近ならタブ化
-    const tabbarRect=tabbar.getBoundingClientRect();
-    if(e.clientY<tabbarRect.bottom+40){
-      // ウィンドウをタブに変換
-      const t=current();
-      if(t){
-        const newTab={id:nextTab++,name:w.title,page:w.page,windows:[]};
-        tabs.push(newTab);
-        activeTab=newTab.id;
-        // ウィンドウを閉じる
-        t.windows=t.windows.filter(x=>x.id!==w.id);
-        el.remove();
-        renderTabs();renderWindows();
-      }
     }
     drag=null;
     document.querySelector('#dockguide').style.display='none';
