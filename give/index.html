@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>タブ・ウィンドウ UI サンプル</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#20242b;background:#f3f5f8}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;overflow:hidden}
+#app{height:100%;display:flex;flex-direction:column}
+#tabbar{height:48px;flex:none;display:flex;align-items:center;gap:5px;padding:6px 10px;background:#20242b;color:#fff;box-shadow:0 2px 8px #0002;z-index:10000;position:relative}
+#tabs{display:flex;flex-direction:row;align-items:center;gap:5px;flex:1;min-width:0;overflow:hidden}
+.tab{height:34px;min-width:112px;max-width:220px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:7px;background:#343b46;color:#e9edf2;cursor:pointer;user-select:none;flex:none;transition:transform .12s,opacity .12s}
+.tab.active{background:#f3f5f8;color:#20242b}
+.tab .tabname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.tab button{border:0;background:transparent;color:inherit;font-size:17px;cursor:pointer;padding:0 2px}
+.tab.dragging{opacity:.6}
+.tab.drop-target{outline:2px solid #3478ed;outline-offset:-2px}
+#newtab{height:34px;width:38px;border:0;border-radius:7px;background:#343b46;color:white;font-size:23px;cursor:pointer;flex:none;position:relative}
+#newtabmenu{position:absolute;top:44px;left:0;background:#fff;color:#20242b;border:1px solid #cbd2dc;border-radius:8px;box-shadow:0 8px 24px #1e293b33;min-width:230px;z-index:10001;display:none;overflow:hidden}
+#newtabmenu.show{display:block}
+#newtabmenu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:10px 14px;font-size:13px;cursor:pointer;color:#20242b}
+#newtabmenu button:hover{background:#eef2f8}
+#workspace{position:relative;flex:1;overflow:hidden;background-color:#f3f5f8;background-image:radial-gradient(#d9dee7 1px,transparent 1px);background-size:18px 18px}
+.window{position:absolute;left:calc(50% - 210px);top:calc(50% - 145px);width:420px;height:290px;min-width:230px;min-height:150px;background:white;border:1px solid #cbd2dc;border-radius:10px;box-shadow:0 12px 34px #1e293b30;display:flex;flex-direction:column;overflow:hidden}
+.window.focused{border-color:#8498b8;box-shadow:0 14px 38px #1e293b40}
+.window.docked{border-radius:0;box-shadow:0 0 0 1px #cbd2dc}
+.titlebar{height:40px;flex:none;background:#e9edf3;display:flex;align-items:center;padding:0 9px 0 13px;gap:8px;cursor:grab;user-select:none;touch-action:none}
+.titlebar:active{cursor:grabbing}
+.wintitle{font-size:13px;font-weight:650;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.winclose{border:0;background:transparent;font-size:20px;line-height:1;color:#586273;cursor:pointer;width:28px;height:28px;border-radius:5px}
+.winclose:hover{background:#d7dde6}
+.content{padding:18px;overflow:auto;flex:1;font-size:14px;color:#4b5563}
+.content iframe{width:100%;height:100%;border:0}
+.handle{position:absolute;z-index:3}
+.handle.e{right:0;top:40px;bottom:0;width:7px;cursor:ew-resize}
+.handle.w{left:0;top:40px;bottom:0;width:7px;cursor:ew-resize}
+.handle.s{bottom:0;left:7px;right:7px;height:7px;cursor:ns-resize}
+.handle.se{right:0;bottom:0;width:15px;height:15px;cursor:nwse-resize}
+#hint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:#20242bdc;color:white;padding:8px 13px;border-radius:20px;font-size:12px;pointer-events:none;opacity:.88;white-space:nowrap}
+#dockguide{position:absolute;inset:0;pointer-events:none;display:none;z-index:9000}
+.dockzone{position:absolute;background:#3478ed22;border:2px dashed #3478ed;opacity:0}
+.dockzone.show{opacity:1}
+#dockleft{left:0;top:0;bottom:0;width:22%}
+#dockright{right:0;top:0;bottom:0;width:22%}
+@media(max-width:600px){.window{width:min(88vw,420px);left:6vw}.tab{min-width:85px}.tabbar{gap:3px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <nav id="tabbar" aria-label="タブ">
+    <div id="tabs"></div>
+    <button id="newtab" title="新しいタブ">＋</button>
+    <div id="newtabmenu">
+      <button data-page="give.html">giveコマンド編集ツール</button>
+      <button data-page="replaceitem.html">replaceitemコマンド編集ツール</button>
+      <button data-page="bookje.html">本編集ツール(Java Edition)</button>
+    </div>
+  </nav>
+  <main id="workspace">
+    <div id="dockguide"><div class="dockzone" id="dockleft"></div><div class="dockzone" id="dockright"></div></div>
+    <div id="hint">タブをドラッグで並べ替え・下にドラッグでウィンドウ化・ウィンドウをタブ付近へでタブ化</div>
+  </main>
+</div>
+<script>
+(()=>{
+const workspace=document.querySelector('#workspace'),
+      tabsEl=document.querySelector('#tabs'),
+      tabbar=document.querySelector('#tabbar'),
+      newtabBtn=document.querySelector('#newtab'),
+      newtabMenu=document.querySelector('#newtabmenu');
+
+let tabs=[],activeTab=null,nextTab=1,nextWin=1,z=10;
+let drag=null,resize=null,tabDrag=null;
+
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ---------- タブ ---------- */
+function createTab(page,name){
+  const id=nextTab++;
+  tabs.push({id,name:name||('タブ'+id),page:page||null,windows:[]});
+  activeTab=id;
+  renderTabs();renderWindows();
+}
+function current(){return tabs.find(t=>t.id===activeTab)}
+
+function renderTabs(){
+  tabsEl.innerHTML='';
+  tabs.forEach(t=>{
+    const el=document.createElement('div');
+    el.className='tab'+(t.id===activeTab?' active':'');
+    el.dataset.tab=t.id;
+    el.draggable=false;
+    const name=document.createElement('span');
+    name.className='tabname';name.textContent=t.name;
+    el.append(name);
+    el.onclick=()=>{activeTab=t.id;renderTabs();renderWindows()};
+    const x=document.createElement('button');
+    x.textContent='×';x.title='タブを閉じる';
+    x.onclick=e=>{e.stopPropagation();closeTab(t.id)};
+    el.append(x);
+    // タブドラッグ開始
+    el.addEventListener('pointerdown',e=>startTabDrag(e,t,el));
+    tabsEl.append(el);
+  });
+}
+function closeTab(id){
+  if(tabs.length===1){
+    tabs[0].windows=[];
+    return renderWindows();
+  }
+  tabs=tabs.filter(t=>t.id!==id);
+  if(activeTab===id)activeTab=tabs[Math.max(0,tabs.length-1)].id;
+  renderTabs();renderWindows();
+}
+
+/* ---------- タブのドラッグ（並べ替え／ウィンドウ化） ---------- */
+function startTabDrag(e,t,el){
+  if(e.target.closest('button'))return;
+  e.preventDefault();
+  const rect=el.getBoundingClientRect();
+  tabDrag={t,el,startX:e.clientX,startY:e.clientY,rect,
+           moved:false,win:null,winEl:null};
+  document.addEventListener('pointermove',tabDragMove);
+  document.addEventListener('pointerup',tabDragUp);
+  el.setPointerCapture?.(e.pointerId);
+}
+function tabDragMove(e){
+  if(!tabDrag)return;
+  const dx=e.clientX-tabDrag.startX,dy=e.clientY-tabDrag.startY;
+  if(!tabDrag.moved && Math.hypot(dx,dy)<6)return;
+  tabDrag.moved=true;
+
+  // 下方向に十分移動したらウィンドウ化
+  if(!tabDrag.win && dy>70){
+    // タブからウィンドウへ
+    const rect=tabDrag.rect;
+    const w={id:nextWin++,title:tabDrag.t.name,page:tabDrag.t.page,
+             x:clamp(e.clientX-rect.width/2,0,workspace.clientWidth-420),
+             y:clamp(e.clientY-20,0,workspace.clientHeight-290),
+             width:420,height:290,dock:null};
+    // タブから削除
+    const idx=tabs.findIndex(x=>x.id===tabDrag.t.id);
+    tabs.splice(idx,1);
+    if(activeTab===tabDrag.t.id)activeTab=tabs.length?tabs[Math.max(0,idx-1)].id:null;
+    renderTabs();
+    // ウィンドウとして表示
+    tabDrag.win=w;
+    tabDrag.winEl=createWindowElement(w);
+    workspace.append(tabDrag.winEl);
+    focusWindow(w.id);
+    tabDrag.el.style.display='none';
+    document.querySelector('#hint').style.display='none';
+  }
+
+  if(tabDrag.win){
+    // ウィンドウをドラッグ
+    const w=tabDrag.win,el=tabDrag.winEl;
+    w.x=clamp(e.clientX-tabDrag.rect.width/2,0,Math.max(0,workspace.clientWidth-w.width));
+    w.y=clamp(e.clientY-20,0,Math.max(0,workspace.clientHeight-42));
+    el.style.left=w.x+'px';el.style.top=w.y+'px';
+    // タブ付近に近づいたらタブ化のヒント
+    const wsRect=workspace.getBoundingClientRect();
+    const tabbarRect=tabbar.getBoundingClientRect();
+    const nearTabbar=e.clientY<tabbarRect.bottom+40;
+    el.style.outline=nearTabbar?'2px solid #3478ed':'';
+    return;
+  }
+
+  // 水平方向の並べ替え
+  const tabsRect=tabsEl.getBoundingClientRect();
+  const x=e.clientX-tabsRect.left;
+  const els=[...tabsEl.querySelectorAll('.tab')];
+  els.forEach(x=>x.classList.remove('drop-target'));
+  let targetIdx=els.length;
+  for(let i=0;i<els.length;i++){
+    const r=els[i].getBoundingClientRect();
+    if(x<r.left+r.width/2){targetIdx=i;break;}
+  }
+  const fromIdx=tabs.findIndex(x=>x.id===tabDrag.t.id);
+  if(targetIdx!==fromIdx && targetIdx!==fromIdx+1){
+    // 並べ替え
+    const [item]=tabs.splice(fromIdx,1);
+    let insertIdx=targetIdx;
+    if(fromIdx<targetIdx)insertIdx--;
+    tabs.splice(insertIdx,0,item);
+    renderTabs();
+    // 再取得
+    tabDrag.el=tabsEl.querySelector(`[data-tab="${tabDrag.t.id}"]`);
+  }
+  if(els[targetIdx])els[targetIdx].classList.add('drop-target');
+}
+function tabDragUp(e){
+  document.removeEventListener('pointermove',tabDragMove);
+  document.removeEventListener('pointerup',tabDragUp);
+  if(!tabDrag)return;
+  if(tabDrag.win){
+    const w=tabDrag.win,el=tabDrag.winEl;
+    el.style.outline='';
+    // タブバー付近ならタブ化
+    const tabbarRect=tabbar.getBoundingClientRect();
+    if(e.clientY<tabbarRect.bottom+40){
+      // ウィンドウをタブに戻す
+      const t={id:nextTab++,name:w.title,page:w.page,windows:[]};
+      tabs.push(t);
+      activeTab=t.id;
+      el.remove();
+      tabDrag.win=null;
+      renderTabs();renderWindows();
+    }else{
+      // ウィンドウとして確定（既にDOMにある）
+    }
+  }else{
+    // タブドラッグ終了
+    document.querySelectorAll('.tab.drop-target').forEach(x=>x.classList.remove('drop-target'));
+  }
+  tabDrag=null;
+}
+
+/* ---------- ウィンドウ ---------- */
+function addWindow(){
+  const t=current();if(!t)return;
+  const w={id:nextWin++,title:t.name,page:t.page,
+           x:Math.max(14,(workspace.clientWidth-420)/2+(t.windows.length%5)*22),
+           y:Math.max(14,(workspace.clientHeight-290)/2+(t.windows.length%5)*22),
+           width:420,height:290,dock:null};
+  t.windows.push(w);
+  renderWindows();focusWindow(w.id);
+}
+function focusWindow(id){
+  const el=workspace.querySelector(`[data-win="${id}"]`);
+  if(el)el.style.zIndex=++z;
+}
+function closeWindow(id){
+  const t=current();
+  if(!t)return;
+  t.windows=t.windows.filter(w=>w.id!==id);
+  renderWindows();
+}
+function createWindowElement(w){
+  const el=document.createElement('section');
+  el.className='window'+(w.dock?' docked':'');
+  el.dataset.win=w.id;
+  Object.assign(el.style,{left:w.x+'px',top:w.y+'px',width:w.width+'px',height:w.height+'px',zIndex:++z});
+  const bar=document.createElement('header');bar.className='titlebar';
+  const title=document.createElement('span');title.className='wintitle';title.textContent=w.title;
+  const close=document.createElement('button');close.className='winclose';close.textContent='×';close.title='ウィンドウを閉じる';
+  close.onclick=()=>closeWindow(w.id);
+  bar.append(title,close);el.append(bar);
+  const content=document.createElement('div');content.className='content';
+  if(w.page){
+    const iframe=document.createElement('iframe');
+    iframe.src=w.page;
+    content.append(iframe);
+  }else{
+    content.innerHTML='<h2>サンプルウィンドウ</h2><p>この領域はウィンドウごとのコンテンツです。</p><p>タイトルバーをドラッグして移動できます。左右の端に近づけると画面端に吸着します。</p>';
+  }
+  el.append(content);
+  ['e','w','s','se'].forEach(dir=>{
+    const h=document.createElement('div');h.className='handle '+dir;h.dataset.resize=dir;el.append(h);
+  });
+  bar.addEventListener('pointerdown',e=>startDrag(e,w,el));
+  el.addEventListener('pointerdown',()=>focusWindow(w.id));
+  el.querySelectorAll('.handle').forEach(h=>h.addEventListener('pointerdown',e=>startResize(e,w,el,h.dataset.resize)));
+  return el;
+}
+function renderWindows(){
+  workspace.querySelectorAll('.window').forEach(e=>e.remove());
+  const t=current();if(!t)return;
+  t.windows.forEach(w=>{
+    const el=createWindowElement(w);
+    workspace.append(el);
+  });
+}
+
+/* ---------- ウィンドウのドラッグ・リサイズ ---------- */
+function startDrag(e,w,el){
+  if(e.target.closest('button'))return;
+  e.preventDefault();focusWindow(w.id);
+  const rect=workspace.getBoundingClientRect();
+  drag={w,el,startX:e.clientX,startY:e.clientY,ox:w.x,oy:w.y,rect};
+  document.querySelector('#dockguide').style.display='block';
+  el.querySelector('.titlebar').setPointerCapture?.(e.pointerId);
+}
+function startResize(e,w,el,dir){
+  e.preventDefault();e.stopPropagation();focusWindow(w.id);
+  resize={w,el,dir,startX:e.clientX,startY:e.clientY,ox:w.x,oy:w.y,ow:w.width,oh:w.height};
+  el.setPointerCapture?.(e.pointerId);
+}
+function pointerMove(e){
+  if(drag){
+    const {w,el,startX,startY,ox,oy,rect}=drag;
+    const dx=e.clientX-startX,dy=e.clientY-startY;
+    w.dock=null;
+    w.x=clamp(ox+dx,0,Math.max(0,workspace.clientWidth-w.width));
+    w.y=clamp(oy+dy,0,Math.max(0,workspace.clientHeight-42));
+    el.style.left=w.x+'px';el.style.top=w.y+'px';el.classList.remove('docked');
+    const left=e.clientX-rect.left<32,right=rect.right-e.clientX<32;
+    document.querySelector('#dockleft').classList.toggle('show',left);
+    document.querySelector('#dockright').classList.toggle('show',right);
+    // タブバー付近ならタブ化のヒント
+    const tabbarRect=tabbar.getBoundingClientRect();
+    const nearTabbar=e.clientY<tabbarRect.bottom+40;
+    el.style.outline=nearTabbar?'2px solid #3478ed':'';
+  }
+  if(resize){
+    const {w,el,dir,startX,startY,ox,oy,ow,oh}=resize,dx=e.clientX-startX,dy=e.clientY-startY;
+    if(dir==='e'||dir==='se')w.width=Math.max(230,ow+dx);
+    if(dir==='w'){const nw=Math.max(230,ow-dx);w.x=ox+(ow-nw);w.width=nw}
+    if(dir==='s'||dir==='se')w.height=Math.max(150,oh+dy);
+    Object.assign(el.style,{left:w.x+'px',width:w.width+'px',height:w.height+'px'});
+  }
+}
+function pointerUp(e){
+  if(drag){
+    const {w,el,rect}=drag;
+    el.style.outline='';
+    const edge=e.clientX-rect.left<32?'left':rect.right-e.clientX<32?'right':null;
+    if(edge){
+      w.dock=edge;
+      w.x=edge==='left'?0:workspace.clientWidth-w.width;
+      w.y=0;w.height=workspace.clientHeight;
+      el.classList.add('docked');
+      Object.assign(el.style,{left:w.x+'px',top:'0px',height:w.height+'px'});
+    }else if(w.dock){
+      w.dock=null;el.classList.remove('docked');
+    }
+    // タブバー付近ならタブ化
+    const tabbarRect=tabbar.getBoundingClientRect();
+    if(e.clientY<tabbarRect.bottom+40){
+      // ウィンドウをタブに変換
+      const t=current();
+      if(t){
+        const newTab={id:nextTab++,name:w.title,page:w.page,windows:[]};
+        tabs.push(newTab);
+        activeTab=newTab.id;
+        // ウィンドウを閉じる
+        t.windows=t.windows.filter(x=>x.id!==w.id);
+        el.remove();
+        renderTabs();renderWindows();
+      }
+    }
+    drag=null;
+    document.querySelector('#dockguide').style.display='none';
+    document.querySelectorAll('.dockzone').forEach(x=>x.classList.remove('show'));
+  }
+  if(resize){resize=null}
+}
+document.addEventListener('pointermove',pointerMove);
+document.addEventListener('pointerup',pointerUp);
+
+/* ---------- 新規タブメニュー ---------- */
+newtabBtn.onclick=e=>{
+  e.stopPropagation();
+  newtabMenu.classList.toggle('show');
+};
+newtabMenu.querySelectorAll('button').forEach(btn=>{
+  btn.onclick=e=>{
+    e.stopPropagation();
+    const page=btn.dataset.page;
+    const name=btn.textContent;
+    createTab(page,name);
+    newtabMenu.classList.remove('show');
+  };
+});
+document.addEventListener('click',()=>newtabMenu.classList.remove('show'));
+
+/* 初期タブ */
+createTab(null,'タブ1');
+})();
+</script>
+</body>
+</html>
