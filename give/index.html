@@ -28,13 +28,14 @@ body{margin:0;height:100vh;overflow:hidden}
 .window.focused{border-color:#8498b8;box-shadow:0 14px 38px #1e293b40}
 .window.docked{border-radius:0;box-shadow:0 0 0 1px #cbd2dc}
 .window.tab-target{outline:2px solid #3478ed;outline-offset:-2px}
+.window.fullpage{left:0!important;top:0!important;width:100%!important;height:100%!important;border-radius:0;border:0;box-shadow:none}
 .titlebar{height:40px;flex:none;background:#e9edf3;display:flex;align-items:center;padding:0 9px 0 13px;gap:8px;cursor:grab;user-select:none;touch-action:none}
 .titlebar:active{cursor:grabbing}
 .wintitle{font-size:13px;font-weight:650;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .winclose{border:0;background:transparent;font-size:20px;line-height:1;color:#586273;cursor:pointer;width:28px;height:28px;border-radius:5px}
 .winclose:hover{background:#d7dde6}
 .content{padding:18px;overflow:auto;flex:1;font-size:14px;color:#4b5563;display:flex;flex-direction:column}
-.content iframe{width:100%;height:100%;border:0;flex:1}
+.content iframe{width:100%;height:100%;border:0;flex:1;display:block}
 .handle{position:absolute;z-index:3}
 .handle.e{right:0;top:40px;bottom:0;width:7px;cursor:ew-resize}
 .handle.w{left:0;top:40px;bottom:0;width:7px;cursor:ew-resize}
@@ -81,23 +82,13 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 /* ---------- タブ ---------- */
 function createTab(page,name){
   const id=nextTab++;
-  tabs.push({id,name:name||('タブ'+id),page:page||null,windows:[]});
+  const tab={id,name:name||('タブ'+id),page:page||null,windows:[]};
+  tabs.push(tab);
   activeTab=id;
-  // ページ付きタブは、そのページを表示するウィンドウを1つ自動生成
-  if(page){
-    const t=tabs[tabs.length-1];
-    t.windows.push({
-      id:nextWin++,
-      title:name,
-      page:page,
-      x:14,y:14,
-      width:Math.max(320,workspace.clientWidth-28),
-      height:Math.max(200,workspace.clientHeight-28),
-      dock:null
-    });
-  }
-  renderTabs();renderWindows();
+  renderTabs();
+  renderWindows();
 }
+
 function current(){return tabs.find(t=>t.id===activeTab)}
 
 function renderTabs(){
@@ -106,11 +97,14 @@ function renderTabs(){
     const el=document.createElement('div');
     el.className='tab'+(t.id===activeTab?' active':'');
     el.dataset.tab=t.id;
-    el.draggable=false;
     const name=document.createElement('span');
     name.className='tabname';name.textContent=t.name;
     el.append(name);
-    el.onclick=()=>{activeTab=t.id;renderTabs();renderWindows()};
+    el.onclick=()=>{
+      activeTab=t.id;
+      renderTabs();
+      renderWindows();
+    };
     const x=document.createElement('button');
     x.textContent='×';x.title='タブを閉じる';
     x.onclick=e=>{e.stopPropagation();closeTab(t.id)};
@@ -119,14 +113,17 @@ function renderTabs(){
     tabsEl.append(el);
   });
 }
+
 function closeTab(id){
   if(tabs.length===1){
     tabs[0].windows=[];
-    return renderWindows();
+    renderWindows();
+    return;
   }
   tabs=tabs.filter(t=>t.id!==id);
   if(activeTab===id)activeTab=tabs[Math.max(0,tabs.length-1)].id;
-  renderTabs();renderWindows();
+  renderTabs();
+  renderWindows();
 }
 
 /* ---------- タブのドラッグ（並べ替え／ウィンドウ化） ---------- */
@@ -134,19 +131,18 @@ function startTabDrag(e,t,el){
   if(e.target.closest('button'))return;
   e.preventDefault();
   const rect=el.getBoundingClientRect();
-  tabDrag={t,el,startX:e.clientX,startY:e.clientY,rect,
-           moved:false,win:null,winEl:null};
+  tabDrag={t,el,startX:e.clientX,startY:e.clientY,rect,moved:false,win:null,winEl:null};
   document.addEventListener('pointermove',tabDragMove);
   document.addEventListener('pointerup',tabDragUp);
   el.setPointerCapture?.(e.pointerId);
 }
+
 function tabDragMove(e){
   if(!tabDrag)return;
   const dx=e.clientX-tabDrag.startX,dy=e.clientY-tabDrag.startY;
   if(!tabDrag.moved && Math.hypot(dx,dy)<6)return;
   tabDrag.moved=true;
 
-  // 下方向に十分移動したらウィンドウ化
   if(!tabDrag.win && dy>70){
     const rect=tabDrag.rect;
     const w={id:nextWin++,title:tabDrag.t.name,page:tabDrag.t.page,
@@ -161,8 +157,8 @@ function tabDragMove(e){
     tabDrag.winEl=createWindowElement(w);
     workspace.append(tabDrag.winEl);
     focusWindow(w.id);
-    tabDrag.el.style.display='none';
-    document.querySelector('#hint').style.display='none';
+    if(tabDrag.el)tabDrag.el.style.display='none';
+    return;
   }
 
   if(tabDrag.win){
@@ -173,6 +169,7 @@ function tabDragMove(e){
     const tabbarRect=tabbar.getBoundingClientRect();
     const nearTabbar=e.clientY<tabbarRect.bottom+40;
     el.style.outline=nearTabbar?'2px solid #3478ed':'';
+    tabbar.classList.toggle('drop-active',nearTabbar);
     return;
   }
 
@@ -197,6 +194,7 @@ function tabDragMove(e){
   }
   if(els[targetIdx])els[targetIdx].classList.add('drop-target');
 }
+
 function tabDragUp(e){
   document.removeEventListener('pointermove',tabDragMove);
   document.removeEventListener('pointerup',tabDragUp);
@@ -204,6 +202,7 @@ function tabDragUp(e){
   if(tabDrag.win){
     const w=tabDrag.win,el=tabDrag.winEl;
     el.style.outline='';
+    tabbar.classList.remove('drop-active');
     const tabbarRect=tabbar.getBoundingClientRect();
     if(e.clientY<tabbarRect.bottom+40){
       const t={id:nextTab++,name:w.title,page:w.page,windows:[]};
@@ -229,19 +228,23 @@ function addWindow(){
   t.windows.push(w);
   renderWindows();focusWindow(w.id);
 }
+
 function focusWindow(id){
   const el=workspace.querySelector(`[data-win="${id}"]`);
   if(el)el.style.zIndex=++z;
 }
+
 function closeWindow(id){
   const t=current();
   if(!t)return;
   t.windows=t.windows.filter(w=>w.id!==id);
   renderWindows();
 }
+
 function createWindowElement(w){
   const el=document.createElement('section');
   el.className='window'+(w.dock?' docked':'');
+  if(w.fullpage)el.classList.add('fullpage');
   el.dataset.win=w.id;
   Object.assign(el.style,{left:w.x+'px',top:w.y+'px',width:w.width+'px',height:w.height+'px',zIndex:++z});
   const bar=document.createElement('header');bar.className='titlebar';
@@ -253,6 +256,7 @@ function createWindowElement(w){
   if(w.page){
     const iframe=document.createElement('iframe');
     iframe.src=w.page;
+    iframe.title=w.title;
     content.append(iframe);
   }else{
     content.innerHTML='<h2>サンプルウィンドウ</h2><p>この領域はウィンドウごとのコンテンツです。</p><p>タイトルバーをドラッグして移動できます。左右の端に近づけると画面端に吸着します。</p>';
@@ -266,9 +270,26 @@ function createWindowElement(w){
   el.querySelectorAll('.handle').forEach(h=>h.addEventListener('pointerdown',e=>startResize(e,w,el,h.dataset.resize)));
   return el;
 }
+
 function renderWindows(){
   workspace.querySelectorAll('.window').forEach(e=>e.remove());
-  const t=current();if(!t)return;
+  const t=current();
+  if(!t)return;
+
+  // ページ付きタブでウィンドウが0個なら、フルページ用ウィンドウを自動生成
+  if(t.page && t.windows.length===0){
+    t.windows.push({
+      id:nextWin++,
+      title:t.name,
+      page:t.page,
+      x:0,y:0,
+      width:workspace.clientWidth,
+      height:workspace.clientHeight,
+      dock:null,
+      fullpage:true
+    });
+  }
+
   t.windows.forEach(w=>{
     const el=createWindowElement(w);
     workspace.append(el);
@@ -284,11 +305,13 @@ function startDrag(e,w,el){
   document.querySelector('#dockguide').style.display='block';
   el.querySelector('.titlebar').setPointerCapture?.(e.pointerId);
 }
+
 function startResize(e,w,el,dir){
   e.preventDefault();e.stopPropagation();focusWindow(w.id);
   resize={w,el,dir,startX:e.clientX,startY:e.clientY,ox:w.x,oy:w.y,ow:w.width,oh:w.height};
   el.setPointerCapture?.(e.pointerId);
 }
+
 function pointerMove(e){
   if(drag){
     const {w,el,startX,startY,ox,oy,rect}=drag;
@@ -300,7 +323,6 @@ function pointerMove(e){
     const left=e.clientX-rect.left<32,right=rect.right-e.clientX<32;
     document.querySelector('#dockleft').classList.toggle('show',left);
     document.querySelector('#dockright').classList.toggle('show',right);
-    // タブバー上ならハイライト
     const tabbarRect=tabbar.getBoundingClientRect();
     const overTabbar=e.clientY<tabbarRect.bottom;
     el.classList.toggle('tab-target',overTabbar);
@@ -314,12 +336,12 @@ function pointerMove(e){
     Object.assign(el.style,{left:w.x+'px',width:w.width+'px',height:w.height+'px'});
   }
 }
+
 function pointerUp(e){
   if(drag){
     const {w,el,rect}=drag;
     el.classList.remove('tab-target');
     tabbar.classList.remove('drop-active');
-    // タブバー上ならタブ化
     const tabbarRect=tabbar.getBoundingClientRect();
     if(e.clientY<tabbarRect.bottom){
       const t=current();
