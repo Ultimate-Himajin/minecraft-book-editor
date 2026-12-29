@@ -1,401 +1,364 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>タブ・ウィンドウ UI サンプル</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>コマンド編集ツール</title>
 <style>
-:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#20242b;background:#f3f5f8}
-*{box-sizing:border-box}
-body{margin:0;height:100vh;overflow:hidden}
-#app{height:100%;display:flex;flex-direction:column}
-#tabbar{height:48px;flex:none;display:flex;align-items:center;gap:5px;padding:6px 10px;background:#20242b;color:#fff;box-shadow:0 2px 8px #0002;z-index:10000;position:relative;transition:background .15s}
-#tabbar.drop-active{background:#2b4a7a;box-shadow:0 0 0 2px #3478ed inset}
-#tabs{display:flex;flex-direction:row;align-items:center;gap:5px;flex:1;min-width:0;overflow:hidden}
-.tab{height:34px;min-width:112px;max-width:220px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:7px;background:#343b46;color:#e9edf2;cursor:pointer;user-select:none;flex:none;transition:transform .12s,opacity .12s}
-.tab.active{background:#f3f5f8;color:#20242b}
-.tab .tabname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-.tab button{border:0;background:transparent;color:inherit;font-size:17px;cursor:pointer;padding:0 2px}
-.tab.dragging{opacity:.6}
-.tab.drop-target{outline:2px solid #3478ed;outline-offset:-2px}
-#newtab{height:34px;width:38px;border:0;border-radius:7px;background:#343b46;color:white;font-size:23px;cursor:pointer;flex:none;position:relative}
-#newtabmenu{position:absolute;top:44px;left:0;background:#fff;color:#20242b;border:1px solid #cbd2dc;border-radius:8px;box-shadow:0 8px 24px #1e293b33;min-width:230px;z-index:10001;display:none;overflow:hidden}
-#newtabmenu.show{display:block}
-#newtabmenu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:10px 14px;font-size:13px;cursor:pointer;color:#20242b}
-#newtabmenu button:hover{background:#eef2f8}
-#workspace{position:relative;flex:1;overflow:hidden;background-color:#f3f5f8;background-image:radial-gradient(#d9dee7 1px,transparent 1px);background-size:18px 18px}
-.window{position:absolute;left:calc(50% - 210px);top:calc(50% - 145px);width:420px;height:290px;min-width:230px;min-height:150px;background:white;border:1px solid #cbd2dc;border-radius:10px;box-shadow:0 12px 34px #1e293b30;display:flex;flex-direction:column;overflow:hidden}
-.window.focused{border-color:#8498b8;box-shadow:0 14px 38px #1e293b40}
-.window.docked{border-radius:0;box-shadow:0 0 0 1px #cbd2dc}
-.window.tab-target{outline:2px solid #3478ed;outline-offset:-2px}
-.window.fullpage{left:0!important;top:0!important;width:100%!important;height:100%!important;border-radius:0;border:0;box-shadow:none}
-.titlebar{height:40px;flex:none;background:#e9edf3;display:flex;align-items:center;padding:0 9px 0 13px;gap:8px;cursor:grab;user-select:none;touch-action:none}
-.titlebar:active{cursor:grabbing}
-.wintitle{font-size:13px;font-weight:650;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.winclose{border:0;background:transparent;font-size:20px;line-height:1;color:#586273;cursor:pointer;width:28px;height:28px;border-radius:5px}
-.winclose:hover{background:#d7dde6}
-.content{padding:18px;overflow:auto;flex:1;font-size:14px;color:#4b5563;display:flex;flex-direction:column}
-.content iframe{width:100%;height:100%;border:0;flex:1;display:block}
-.handle{position:absolute;z-index:3}
-.handle.e{right:0;top:40px;bottom:0;width:7px;cursor:ew-resize}
-.handle.w{left:0;top:40px;bottom:0;width:7px;cursor:ew-resize}
-.handle.s{bottom:0;left:7px;right:7px;height:7px;cursor:ns-resize}
-.handle.se{right:0;bottom:0;width:15px;height:15px;cursor:nwse-resize}
-#hint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:#20242bdc;color:white;padding:8px 13px;border-radius:20px;font-size:12px;pointer-events:none;opacity:.88;white-space:nowrap}
-#dockguide{position:absolute;inset:0;pointer-events:none;display:none;z-index:9000}
-.dockzone{position:absolute;background:#3478ed22;border:2px dashed #3478ed;opacity:0}
-.dockzone.show{opacity:1}
-#dockleft{left:0;top:0;bottom:0;width:22%}
-#dockright{right:0;top:0;bottom:0;width:22%}
-@media(max-width:600px){.window{width:min(88vw,420px);left:6vw}.tab{min-width:85px}.tabbar{gap:3px}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{height:100vh;overflow:hidden;font:bold 13px system-ui,sans-serif;background:#fff;color:#000;user-select:none}
+button{font:inherit;border:0;background:none;cursor:pointer;color:inherit}
+iframe{width:100%;height:100%;border:0;display:block;background:#fff}
+#bar{position:fixed;top:0;height:40px;display:flex;background:#eee;border-bottom:1px solid #555}
+#tabs{flex:1;display:flex;min-width:0}
+.tab,#ghost{flex:1;min-width:0;max-width:470px;display:flex;align-items:center;padding:0 6px 0 14px;border:1px solid #555;border-bottom:0;border-radius:12px 12px 0 0;background:#eee;touch-action:none}
+.tab.on{background:#fff;height:41px}
+.tab.drag{opacity:.25;border-style:dashed}
+.tab span,.head span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.x{font-size:18px;padding:0 6px}
+#ghost{position:fixed;top:2px;height:38px;background:#fff;box-shadow:0 4px 12px #0005;z-index:100002;pointer-events:none}
+#add{width:34px;height:32px;margin:4px;border:1px solid #555;border-radius:8px;font-size:20px}
+#menu{position:fixed;top:40px;background:#fff;border:1px solid #555;border-radius:8px;z-index:100003;overflow:hidden}
+#menu button{display:block;width:100%;text-align:left;padding:10px 16px}
+#menu button:hover{background:#dbe7fd}
+[hidden]{display:none!important}
+.panel{position:fixed;display:flex;flex-direction:column;background:#fff}
+.body{flex:1;min-height:0}
+.head,.h{display:none}
+.window,.dock{border:2px solid #555;transition:opacity .15s}
+.window .head,.dock .head{display:flex;align-items:center;height:32px;flex:none;padding:0 4px 0 12px;background:#eee;border-bottom:2px solid #555;cursor:move;touch-action:none}
+.head button{font-size:18px;padding:0 7px}
+.panel.fade{opacity:.35}
+.h{position:absolute;touch-action:none;z-index:2}
+.window .h,.dock.left .e,.dock.right .w{display:block}
+.n,.s{left:8px;right:8px;height:8px;cursor:ns-resize}
+.e,.w{top:8px;bottom:8px;width:8px;cursor:ew-resize}
+.n{top:-4px}.s{bottom:-4px}.e{right:-4px}.w{left:-4px}
+.ne,.nw,.se,.sw{width:14px;height:14px}
+.ne{top:-5px;right:-5px;cursor:nesw-resize}.sw{bottom:-5px;left:-5px;cursor:nesw-resize}
+.nw{top:-5px;left:-5px;cursor:nwse-resize}.se{bottom:-5px;right:-5px;cursor:nwse-resize}
+body.busy iframe{pointer-events:none}
+#snap{position:fixed;top:0;bottom:0;background:#4285f433;border:2px dashed #4285f4;z-index:100000;pointer-events:none}
+#gem,#tray{position:fixed;right:44px;background:#eee;border:1px solid #555;z-index:100001;opacity:.65}
+#gem{bottom:40px;width:76px;height:76px;border-radius:18px;font-size:54px;color:#555}
+#gem:hover,#tray:hover{opacity:.92}
+#tray{bottom:122px;width:322px;max-height:calc(100vh - 180px);overflow:auto;border-radius:26px;padding:20px 25px}
+.card{display:block;width:100%;text-align:left;margin-bottom:12px}
+.thumb{position:relative;width:270px;height:156px;margin-top:4px;overflow:hidden;background:#fff;border:1px solid #555;border-radius:12px;pointer-events:none}
+.card:hover .thumb,.card:focus-visible .thumb{border:4px solid #4285f4}
+.thumb iframe{transform-origin:0 0}
+.thumb small{position:absolute;bottom:0;left:0;right:0;background:#eeed;text-align:center}
 </style>
 </head>
 <body>
-<div id="app">
-  <nav id="tabbar" aria-label="タブ">
-    <div id="tabs"></div>
-    <button id="newtab" title="新しいタブ">＋</button>
-    <div id="newtabmenu">
-      <button data-page="give.html">giveコマンド編集ツール</button>
-      <button data-page="replaceitem.html">replaceitemコマンド編集ツール</button>
-      <button data-page="bookje.html">本編集ツール(Java Edition)</button>
-    </div>
-  </nav>
-  <main id="workspace">
-    <div id="dockguide"><div class="dockzone" id="dockleft"></div><div class="dockzone" id="dockright"></div></div>
-    <div id="hint">タブをドラッグで並べ替え・下にドラッグでウィンドウ化・ウィンドウをタブバーへでタブ化</div>
-  </main>
-</div>
+<div id="bar"><div id="tabs"></div><button id="add" aria-label="タブを追加">+</button></div>
+<div id="menu" hidden></div>
+<div id="snap" hidden></div>
+<div id="tray" hidden></div>
+<button id="gem" aria-label="最小化トレイ">◆</button>
 <script>
-(()=>{
-const workspace=document.querySelector('#workspace'),
-      tabsEl=document.querySelector('#tabs'),
-      tabbar=document.querySelector('#tabbar'),
-      newtabBtn=document.querySelector('#newtab'),
-      newtabMenu=document.querySelector('#newtabmenu');
+const TYPES = [
+  ["本編集ツール(Java Edition)", "bookje.html"],
+  ["giveコマンド編集ツール", "give.html"],
+  ["replaceitemコマンド編集ツール", "replaceitem.html"]
+];
+const $ = s => document.querySelector(s);
+const bar = $('#bar'), tabsEl = $('#tabs'), tray = $('#tray'), menu = $('#menu'), snap = $('#snap');
+let items = [], active = null, z = 10, uid = 0;
 
-let tabs=[],activeTab=null,nextTab=1,nextWin=1,z=10;
-let drag=null,resize=null,tabDrag=null;
-
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-
-/* ---------- タブ ---------- */
-function createTab(page,name){
-  const id=nextTab++;
-  const tab={id,name:name||('タブ'+id),page:page||null,windows:[]};
-  tabs.push(tab);
-  activeTab=id;
-  renderTabs();
-  renderWindows();
-}
-
-function current(){return tabs.find(t=>t.id===activeTab)}
-
-function renderTabs(){
-  tabsEl.innerHTML='';
-  tabs.forEach(t=>{
-    const el=document.createElement('div');
-    el.className='tab'+(t.id===activeTab?' active':'');
-    el.dataset.tab=t.id;
-    const name=document.createElement('span');
-    name.className='tabname';name.textContent=t.name;
-    el.append(name);
-    el.onclick=()=>{
-      activeTab=t.id;
-      renderTabs();
-      renderWindows();
-    };
-    const x=document.createElement('button');
-    x.textContent='×';x.title='タブを閉じる';
-    x.onclick=e=>{e.stopPropagation();closeTab(t.id)};
-    el.append(x);
-    el.addEventListener('pointerdown',e=>startTabDrag(e,t,el));
-    tabsEl.append(el);
+function add([title, src]) {
+  const it = {id: ++uid, title, src, mode: 'tab', z: ++z, w: 490, h: 330, x: 0, y: 0, dw: 280};
+  const el = it.el = document.createElement('section');
+  el.innerHTML = `<div class="head"><span>${title}</span><button class="min" aria-label="最小化">−</button><button class="close" aria-label="閉じる">✕</button></div><div class="body"><iframe src="${src}" title="${title}"></iframe></div>` +
+    'n s e w ne nw se sw'.split(' ').map(d => `<div class="h ${d}" data-d="${d}"></div>`).join('');
+  el.querySelector('.min').onclick = () => minimize(it);
+  el.querySelector('.close').onclick = () => close(it);
+  el.addEventListener('pointerdown', e => {
+    if (it.mode === 'tab') return;
+    front(it);
+    if (e.target.dataset.d) resize(it, e, e.target.dataset.d);
+    else if (e.target.closest('.head') && !e.target.closest('button')) move(it, e);
   });
+  document.body.append(el);
+  items.push(it);
+  active = it.id;
+  render();
 }
 
-function closeTab(id){
-  if(tabs.length===1){
-    tabs[0].windows=[];
-    renderWindows();
-    return;
+function front(it) { it.z = ++z; it.el.style.zIndex = it.z; }
+function close(it) { it.el.remove(); items = items.filter(i => i !== it); render(); }
+const docked = side => items.find(i => i.mode === 'dock' && i.side === side);
+
+function render() {
+  const tabs = items.filter(i => i.mode === 'tab');
+  if (!tabs.some(i => i.id === active)) active = tabs.at(-1)?.id;
+  const l = docked('left')?.dw || 0, r = docked('right')?.dw || 0;
+  bar.style.left = l + 'px';
+  bar.style.right = r + 'px';
+
+  for (const it of items) {
+    const m = it.peek ? it.prev : it.mode;
+    const s = it.el.style;
+    it.el.className = `panel ${m} ${it.side || ''}`;
+    s.visibility = m === 'min' || (m === 'tab' && it.id !== active) ? 'hidden' : 'visible';
+    let box;
+    if (m === 'tab' || (m === 'min' && it.prev === 'tab')) box = [l, 40, innerWidth - l - r, innerHeight - 40];
+    else if (m === 'dock') box = [it.side === 'left' ? 0 : innerWidth - it.dw, 0, it.dw, innerHeight];
+    else box = [it.x, it.y, it.w, it.h];
+    [s.left, s.top, s.width, s.height] = box.map(v => v + 'px');
+    s.zIndex = m === 'tab' ? 1 : it.z;
   }
-  tabs=tabs.filter(t=>t.id!==id);
-  if(activeTab===id)activeTab=tabs[Math.max(0,tabs.length-1)].id;
-  renderTabs();
-  renderWindows();
+
+  tabsEl.replaceChildren(...tabs.map(it => {
+    const t = document.createElement('div');
+    t.className = 'tab' + (it.id === active ? ' on' : '') + (it.dragging ? ' drag' : '');
+    t.innerHTML = `<span>${it.title}</span><button class="x" aria-label="閉じる">✕</button>`;
+    t.querySelector('button').onclick = () => close(it);
+    t.onpointerdown = e => { if (!e.target.closest('button')) dragTab(it, e); };
+    return t;
+  }));
 }
 
-/* ---------- タブのドラッグ（並べ替え／ウィンドウ化） ---------- */
-function startTabDrag(e,t,el){
-  if(e.target.closest('button'))return;
+function drag(onMove, onUp) {
+  document.body.classList.add('busy');
+  const up = e => {
+    removeEventListener('pointermove', onMove);
+    removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
+    document.body.classList.remove('busy');
+    onUp?.(e);
+  };
+  addEventListener('pointermove', onMove);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+}
+
+/* タブ: 横で入れ替え、縦でウィンドウ化 */
+function dragTab(it, e) {
   e.preventDefault();
-  const rect=el.getBoundingClientRect();
-  tabDrag={t,el,startX:e.clientX,startY:e.clientY,rect,moved:false,win:null,winEl:null};
-  document.addEventListener('pointermove',tabDragMove);
-  document.addEventListener('pointerup',tabDragUp);
-  el.setPointerCapture?.(e.pointerId);
-}
-
-function tabDragMove(e){
-  if(!tabDrag)return;
-  const dx=e.clientX-tabDrag.startX,dy=e.clientY-tabDrag.startY;
-  if(!tabDrag.moved && Math.hypot(dx,dy)<6)return;
-  tabDrag.moved=true;
-
-  if(!tabDrag.win && dy>70){
-    const rect=tabDrag.rect;
-    const w={id:nextWin++,title:tabDrag.t.name,page:tabDrag.t.page,
-             x:clamp(e.clientX-rect.width/2,0,workspace.clientWidth-420),
-             y:clamp(e.clientY-20,0,workspace.clientHeight-290),
-             width:420,height:290,dock:null};
-    const idx=tabs.findIndex(x=>x.id===tabDrag.t.id);
-    tabs.splice(idx,1);
-    if(activeTab===tabDrag.t.id)activeTab=tabs.length?tabs[Math.max(0,idx-1)].id:null;
-    renderTabs();
-    tabDrag.win=w;
-    tabDrag.winEl=createWindowElement(w);
-    workspace.append(tabDrag.winEl);
-    focusWindow(w.id);
-    if(tabDrag.el)tabDrag.el.style.display='none';
-    return;
-  }
-
-  if(tabDrag.win){
-    const w=tabDrag.win,el=tabDrag.winEl;
-    w.x=clamp(e.clientX-tabDrag.rect.width/2,0,Math.max(0,workspace.clientWidth-w.width));
-    w.y=clamp(e.clientY-20,0,Math.max(0,workspace.clientHeight-42));
-    el.style.left=w.x+'px';el.style.top=w.y+'px';
-    const tabbarRect=tabbar.getBoundingClientRect();
-    const nearTabbar=e.clientY<tabbarRect.bottom+40;
-    el.style.outline=nearTabbar?'2px solid #3478ed':'';
-    tabbar.classList.toggle('drop-active',nearTabbar);
-    return;
-  }
-
-  // 水平方向の並べ替え
-  const tabsRect=tabsEl.getBoundingClientRect();
-  const x=e.clientX-tabsRect.left;
-  const els=[...tabsEl.querySelectorAll('.tab')];
-  els.forEach(x=>x.classList.remove('drop-target'));
-  let targetIdx=els.length;
-  for(let i=0;i<els.length;i++){
-    const r=els[i].getBoundingClientRect();
-    if(x<r.left+r.width/2){targetIdx=i;break;}
-  }
-  const fromIdx=tabs.findIndex(x=>x.id===tabDrag.t.id);
-  if(targetIdx!==fromIdx && targetIdx!==fromIdx+1){
-    const [item]=tabs.splice(fromIdx,1);
-    let insertIdx=targetIdx;
-    if(fromIdx<targetIdx)insertIdx--;
-    tabs.splice(insertIdx,0,item);
-    renderTabs();
-    tabDrag.el=tabsEl.querySelector(`[data-tab="${tabDrag.t.id}"]`);
-  }
-  if(els[targetIdx])els[targetIdx].classList.add('drop-target');
-}
-
-function tabDragUp(e){
-  document.removeEventListener('pointermove',tabDragMove);
-  document.removeEventListener('pointerup',tabDragUp);
-  if(!tabDrag)return;
-  if(tabDrag.win){
-    const w=tabDrag.win,el=tabDrag.winEl;
-    el.style.outline='';
-    tabbar.classList.remove('drop-active');
-    const tabbarRect=tabbar.getBoundingClientRect();
-    if(e.clientY<tabbarRect.bottom+40){
-      const t={id:nextTab++,name:w.title,page:w.page,windows:[]};
-      tabs.push(t);
-      activeTab=t.id;
-      el.remove();
-      tabDrag.win=null;
-      renderTabs();renderWindows();
-    }
-  }else{
-    document.querySelectorAll('.tab.drop-target').forEach(x=>x.classList.remove('drop-target'));
-  }
-  tabDrag=null;
-}
-
-/* ---------- ウィンドウ ---------- */
-function addWindow(){
-  const t=current();if(!t)return;
-  const w={id:nextWin++,title:t.name,page:t.page,
-           x:Math.max(14,(workspace.clientWidth-420)/2+(t.windows.length%5)*22),
-           y:Math.max(14,(workspace.clientHeight-290)/2+(t.windows.length%5)*22),
-           width:420,height:290,dock:null};
-  t.windows.push(w);
-  renderWindows();focusWindow(w.id);
-}
-
-function focusWindow(id){
-  const el=workspace.querySelector(`[data-win="${id}"]`);
-  if(el)el.style.zIndex=++z;
-}
-
-function closeWindow(id){
-  const t=current();
-  if(!t)return;
-  t.windows=t.windows.filter(w=>w.id!==id);
-  renderWindows();
-}
-
-function createWindowElement(w){
-  const el=document.createElement('section');
-  el.className='window'+(w.dock?' docked':'');
-  if(w.fullpage)el.classList.add('fullpage');
-  el.dataset.win=w.id;
-  Object.assign(el.style,{left:w.x+'px',top:w.y+'px',width:w.width+'px',height:w.height+'px',zIndex:++z});
-  const bar=document.createElement('header');bar.className='titlebar';
-  const title=document.createElement('span');title.className='wintitle';title.textContent=w.title;
-  const close=document.createElement('button');close.className='winclose';close.textContent='×';close.title='ウィンドウを閉じる';
-  close.onclick=()=>closeWindow(w.id);
-  bar.append(title,close);el.append(bar);
-  const content=document.createElement('div');content.className='content';
-  if(w.page){
-    const iframe=document.createElement('iframe');
-    iframe.src=w.page;
-    iframe.title=w.title;
-    content.append(iframe);
-  }else{
-    content.innerHTML='<h2>サンプルウィンドウ</h2><p>この領域はウィンドウごとのコンテンツです。</p><p>タイトルバーをドラッグして移動できます。左右の端に近づけると画面端に吸着します。</p>';
-  }
-  el.append(content);
-  ['e','w','s','se'].forEach(dir=>{
-    const h=document.createElement('div');h.className='handle '+dir;h.dataset.resize=dir;el.append(h);
-  });
-  bar.addEventListener('pointerdown',e=>startDrag(e,w,el));
-  el.addEventListener('pointerdown',()=>focusWindow(w.id));
-  el.querySelectorAll('.handle').forEach(h=>h.addEventListener('pointerdown',e=>startResize(e,w,el,h.dataset.resize)));
-  return el;
-}
-
-function renderWindows(){
-  workspace.querySelectorAll('.window').forEach(e=>e.remove());
-  const t=current();
-  if(!t)return;
-
-  // ページ付きタブでウィンドウが0個なら、フルページ用ウィンドウを自動生成
-  if(t.page && t.windows.length===0){
-    t.windows.push({
-      id:nextWin++,
-      title:t.name,
-      page:t.page,
-      x:0,y:0,
-      width:workspace.clientWidth,
-      height:workspace.clientHeight,
-      dock:null,
-      fullpage:true
-    });
-  }
-
-  t.windows.forEach(w=>{
-    const el=createWindowElement(w);
-    workspace.append(el);
-  });
-}
-
-/* ---------- ウィンドウのドラッグ・リサイズ ---------- */
-function startDrag(e,w,el){
-  if(e.target.closest('button'))return;
-  e.preventDefault();focusWindow(w.id);
-  const rect=workspace.getBoundingClientRect();
-  drag={w,el,startX:e.clientX,startY:e.clientY,ox:w.x,oy:w.y,rect};
-  document.querySelector('#dockguide').style.display='block';
-  el.querySelector('.titlebar').setPointerCapture?.(e.pointerId);
-}
-
-function startResize(e,w,el,dir){
-  e.preventDefault();e.stopPropagation();focusWindow(w.id);
-  resize={w,el,dir,startX:e.clientX,startY:e.clientY,ox:w.x,oy:w.y,ow:w.width,oh:w.height};
-  el.setPointerCapture?.(e.pointerId);
-}
-
-function pointerMove(e){
-  if(drag){
-    const {w,el,startX,startY,ox,oy,rect}=drag;
-    const dx=e.clientX-startX,dy=e.clientY-startY;
-    w.dock=null;
-    w.x=clamp(ox+dx,0,Math.max(0,workspace.clientWidth-w.width));
-    w.y=clamp(oy+dy,0,Math.max(0,workspace.clientHeight-42));
-    el.style.left=w.x+'px';el.style.top=w.y+'px';el.classList.remove('docked');
-    const left=e.clientX-rect.left<32,right=rect.right-e.clientX<32;
-    document.querySelector('#dockleft').classList.toggle('show',left);
-    document.querySelector('#dockright').classList.toggle('show',right);
-    const tabbarRect=tabbar.getBoundingClientRect();
-    const overTabbar=e.clientY<tabbarRect.bottom;
-    el.classList.toggle('tab-target',overTabbar);
-    tabbar.classList.toggle('drop-active',overTabbar);
-  }
-  if(resize){
-    const {w,el,dir,startX,startY,ox,oy,ow,oh}=resize,dx=e.clientX-startX,dy=e.clientY-startY;
-    if(dir==='e'||dir==='se')w.width=Math.max(230,ow+dx);
-    if(dir==='w'){const nw=Math.max(230,ow-dx);w.x=ox+(ow-nw);w.width=nw}
-    if(dir==='s'||dir==='se')w.height=Math.max(150,oh+dy);
-    Object.assign(el.style,{left:w.x+'px',width:w.width+'px',height:w.height+'px'});
-  }
-}
-
-function pointerUp(e){
-  if(drag){
-    const {w,el,rect}=drag;
-    el.classList.remove('tab-target');
-    tabbar.classList.remove('drop-active');
-    const tabbarRect=tabbar.getBoundingClientRect();
-    if(e.clientY<tabbarRect.bottom){
-      const t=current();
-      if(t){
-        const newTab={id:nextTab++,name:w.title,page:w.page,windows:[]};
-        tabs.push(newTab);
-        activeTab=newTab.id;
-        t.windows=t.windows.filter(x=>x.id!==w.id);
-        el.remove();
-        renderTabs();renderWindows();
-      }
-      drag=null;
-      document.querySelector('#dockguide').style.display='none';
-      document.querySelectorAll('.dockzone').forEach(x=>x.classList.remove('show'));
+  active = it.id;
+  render();
+  const x0 = e.clientX;
+  let ghost;
+  const end = () => { ghost?.remove(); it.dragging = false; render(); };
+  const onMove = ev => {
+    if (ev.clientY > 70) {
+      stop();
+      end();
+      Object.assign(it, {mode: 'window', x: ev.clientX - it.w / 2, y: ev.clientY - 16});
+      front(it);
+      render();
+      move(it, ev);
       return;
     }
-    const edge=e.clientX-rect.left<32?'left':rect.right-e.clientX<32?'right':null;
-    if(edge){
-      w.dock=edge;
-      w.x=edge==='left'?0:workspace.clientWidth-w.width;
-      w.y=0;w.height=workspace.clientHeight;
-      el.classList.add('docked');
-      Object.assign(el.style,{left:w.x+'px',top:'0px',height:w.height+'px'});
-    }else if(w.dock){
-      w.dock=null;el.classList.remove('docked');
+    if (!ghost && Math.abs(ev.clientX - x0) < 6) return;
+    const tabs = items.filter(i => i.mode === 'tab');
+    const width = tabsEl.firstChild.offsetWidth;
+    if (!ghost) {
+      ghost = document.createElement('div');
+      ghost.id = 'ghost';
+      ghost.textContent = it.title;
+      ghost.style.width = width + 'px';
+      document.body.append(ghost);
+      it.dragging = true;
     }
-    drag=null;
-    document.querySelector('#dockguide').style.display='none';
-    document.querySelectorAll('.dockzone').forEach(x=>x.classList.remove('show'));
-  }
-  if(resize){resize=null}
-}
-document.addEventListener('pointermove',pointerMove);
-document.addEventListener('pointerup',pointerUp);
-
-/* ---------- 新規タブメニュー ---------- */
-newtabBtn.onclick=e=>{
-  e.stopPropagation();
-  newtabMenu.classList.toggle('show');
-};
-newtabMenu.querySelectorAll('button').forEach(btn=>{
-  btn.onclick=e=>{
-    e.stopPropagation();
-    const page=btn.dataset.page;
-    const name=btn.textContent;
-    createTab(page,name);
-    newtabMenu.classList.remove('show');
+    ghost.style.left = ev.clientX - width / 2 + 'px';
+    const n = Math.floor((ev.clientX - tabsEl.getBoundingClientRect().left) / width);
+    const target = tabs[Math.max(0, Math.min(tabs.length - 1, n))];
+    if (target !== it) {
+      const to = items.indexOf(target);
+      items.splice(items.indexOf(it), 1);
+      items.splice(to, 0, it);
+    }
+    render();
   };
-});
-document.addEventListener('click',()=>newtabMenu.classList.remove('show'));
+  const up = () => { stop(); end(); };
+  const stop = () => {
+    removeEventListener('pointermove', onMove);
+    removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
+    document.body.classList.remove('busy');
+  };
+  document.body.classList.add('busy');
+  addEventListener('pointermove', onMove);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+}
 
-/* 初期タブ */
-createTab(null,'タブ1');
-})();
+/* ウィンドウ移動と左右端への固定 */
+function move(it, e) {
+  e.preventDefault();
+  const x0 = e.clientX, y0 = e.clientY;
+  let dx = x0 - it.x, dy = y0 - it.y, side = null;
+  drag(ev => {
+    if (it.mode === 'dock') {
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return;
+      it.mode = 'window';
+      it.side = '';
+      dx = it.w / 2;
+      dy = 16;
+    }
+    it.x = Math.max(60 - it.w, Math.min(innerWidth - 60, ev.clientX - dx));
+    it.y = Math.max(0, Math.min(innerHeight - 32, ev.clientY - dy));
+    side = ev.clientX <= 12 ? 'left' : ev.clientX >= innerWidth - 12 ? 'right' : null;
+    if (side && docked(side)) side = null;
+    snap.hidden = !side;
+    snap.style.width = it.dw + 'px';
+    snap.style.left = side === 'left' ? '0' : innerWidth - it.dw + 'px';
+    render();
+  }, () => {
+    snap.hidden = true;
+    if (side) Object.assign(it, {mode: 'dock', side});
+    render();
+  });
+}
+
+function resize(it, e, d) {
+  e.preventDefault();
+  const x0 = e.clientX, y0 = e.clientY, {x, y, w, h, dw} = it;
+  drag(ev => {
+    const mx = ev.clientX - x0, my = ev.clientY - y0;
+    if (it.mode === 'dock') {
+      it.dw = Math.max(200, Math.min(innerWidth * .45, dw + (d === 'e' ? mx : -mx)));
+    } else {
+      if (d.includes('e')) it.w = Math.max(240, w + mx);
+      if (d.includes('s')) it.h = Math.max(140, h + my);
+      if (d.includes('w')) { it.w = Math.max(240, w - mx); it.x = x + w - it.w; }
+      if (d.includes('n')) { it.h = Math.max(140, h - Math.max(my, -y)); it.y = y + h - it.h; }
+    }
+    render();
+  });
+}
+
+/* 最小化時点の画面を静止画(スクリプトなしの複製)として保存 */
+function capture(it) {
+  const frame = it.el.querySelector('iframe');
+  const shot = {w: frame.clientWidth, h: frame.clientHeight, sx: 0, sy: 0, html: null};
+  try {
+    const doc = frame.contentDocument;
+    const copy = doc.documentElement.cloneNode(true);
+    const fields = copy.querySelectorAll('input,textarea,select');
+    doc.querySelectorAll('input,textarea,select').forEach((el, i) => {
+      const c = fields[i];
+      if (el.tagName === 'TEXTAREA') c.textContent = el.value;
+      else if (el.tagName === 'SELECT') [...c.options].forEach((o, j) => o.toggleAttribute('selected', el.options[j].selected));
+      else if (el.type !== 'file') { c.setAttribute('value', el.value); c.toggleAttribute('checked', el.checked); }
+    });
+    const canvases = copy.querySelectorAll('canvas');
+    doc.querySelectorAll('canvas').forEach((cv, i) => {
+      try {
+        const img = doc.createElement('img');
+        img.src = cv.toDataURL();
+        img.className = cv.className;
+        img.style.cssText = `width:${cv.clientWidth}px;height:${cv.clientHeight}px`;
+        canvases[i].replaceWith(img);
+      } catch {}
+    });
+    copy.querySelectorAll('script').forEach(s => s.remove());
+    const base = doc.createElement('base');
+    base.href = doc.baseURI;
+    copy.querySelector('head').prepend(base);
+    shot.html = '<!DOCTYPE html>' + copy.outerHTML;
+    shot.sx = frame.contentWindow.scrollX;
+    shot.sy = frame.contentWindow.scrollY;
+  } catch {}
+  return shot;
+}
+
+function minimize(it) {
+  it.shot = capture(it);
+  const gem = $('#gem').getBoundingClientRect(), box = it.el.getBoundingClientRect();
+  const anim = it.el.animate([{}, {transform: `translate(${gem.x + 38 - box.x - box.width / 2}px,${gem.y + 38 - box.y - box.height / 2}px) scale(.05)`, opacity: .1}], 250);
+  anim.onfinish = () => {
+    it.prev = it.mode;
+    it.mode = 'min';
+    render();
+    renderTray();
+  };
+}
+
+function peek(it, on) {
+  it.peek = on;
+  if (on) front(it);
+  render();
+  const a = it.el.getBoundingClientRect();
+  for (const o of items) {
+    const b = o.el.getBoundingClientRect();
+    const near = on && o !== it && (o.mode === 'window' || o.mode === 'dock') &&
+      b.left < a.right + 40 && b.right > a.left - 40 && b.top < a.bottom + 40 && b.bottom > a.top - 40;
+    o.el.classList.toggle('fade', near);
+  }
+}
+
+function restore(it) {
+  peek(it, false);
+  it.mode = it.prev;
+  if (it.mode === 'dock' && items.some(o => o !== it && o.mode === 'dock' && o.side === it.side)) { it.mode = 'window'; it.side = ''; }
+  front(it);
+  tray.hidden = true;
+  render();
+}
+
+function renderTray() {
+  const mins = items.filter(i => i.mode === 'min');
+  tray.replaceChildren(...mins.map(it => {
+    const card = document.createElement('button');
+    card.className = 'card';
+    card.innerHTML = `${it.title}<div class="thumb"></div>`;
+    const {w, h, html, sx, sy} = it.shot, f = document.createElement('iframe');
+    f.tabIndex = -1;
+    f.style.cssText = `width:${w}px;height:${h}px;transform:scale(${Math.min(270 / w, 156 / h)})`;
+    if (html) {
+      f.sandbox = 'allow-same-origin';
+      f.onload = () => f.contentWindow.scrollTo(sx, sy);
+      f.srcdoc = html;
+    } else {
+      f.sandbox = '';
+      f.src = it.src;
+    }
+    card.lastChild.append(f);
+    if (!html) card.lastChild.insertAdjacentHTML('beforeend', '<small>初期画面を表示中</small>');
+    card.onmouseenter = card.onfocus = () => peek(it, true);
+    card.onmouseleave = card.onblur = () => { if (it.mode === 'min') peek(it, false); };
+    card.onclick = () => restore(it);
+    return card;
+  }));
+  if (!mins.length) tray.textContent = '最小化したウィンドウはありません';
+}
+
+$('#gem').onclick = () => {
+  tray.hidden = !tray.hidden;
+  if (!tray.hidden) renderTray();
+};
+menu.replaceChildren(...TYPES.map(type => {
+  const b = document.createElement('button');
+  b.textContent = type[0];
+  b.onclick = () => { menu.hidden = true; add(type); };
+  return b;
+}));
+$('#add').onclick = () => {
+  menu.hidden = !menu.hidden;
+  if (!menu.hidden) {
+    const r = $('#add').getBoundingClientRect();
+    menu.style.left = Math.max(0, r.right - menu.offsetWidth) + 'px';
+  }
+};
+addEventListener('pointerdown', e => { if (!e.target.closest('#menu,#add')) menu.hidden = true; });
+
+/* iframe内をクリックしたウィンドウも最前面にする */
+let lastFocus;
+setInterval(() => {
+  const f = document.activeElement;
+  if (f === lastFocus) return;
+  lastFocus = f;
+  const it = items.find(i => i.el.contains(f) && f.tagName === 'IFRAME');
+  if (it && it.mode !== 'tab') front(it);
+}, 150);
+addEventListener('resize', render);
+
+TYPES.forEach(add);
+active = items[0].id;
+render();
 </script>
 </body>
 </html>
