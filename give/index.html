@@ -27,6 +27,8 @@ iframe{width:100%;height:100%;border:0;display:block;background:#fff}
 .head,.h{display:none}
 .window,.dock{border:2px solid #555;transition:opacity .15s}
 .window .head,.dock .head{display:flex;align-items:center;height:32px;flex:none;padding:0 4px 0 12px;background:#eee;border-bottom:2px solid #555;cursor:move;touch-action:none}
+.window:not(.sel),.dock:not(.sel){border-color:#aaa}
+.panel:not(.sel) .head{background:#f8f8f8;color:#999;border-color:#aaa}
 .head button{font-size:18px;padding:0 7px}
 .panel.fade{opacity:.35}
 .h{position:absolute;touch-action:none;z-index:2}
@@ -64,7 +66,7 @@ const TYPES = [
 ];
 const $ = s => document.querySelector(s);
 const bar = $('#bar'), tabsEl = $('#tabs'), tray = $('#tray'), menu = $('#menu'), snap = $('#snap');
-let items = [], active = null, z = 10, uid = 0;
+let items = [], active = null, sel = null, z = 10, uid = 0;
 
 function add([title, src]) {
   const it = {id: ++uid, title, src, mode: 'tab', z: ++z, w: 490, h: 330, x: 0, y: 0, dw: 280};
@@ -74,7 +76,7 @@ function add([title, src]) {
   el.querySelector('.min').onclick = () => minimize(it);
   el.querySelector('.close').onclick = () => close(it);
   el.addEventListener('pointerdown', e => {
-    if (it.mode === 'tab') return;
+    if (it.mode === 'tab') return select(null);
     front(it);
     if (e.target.dataset.d) resize(it, e, e.target.dataset.d);
     else if (e.target.closest('.head') && !e.target.closest('button')) move(it, e);
@@ -85,7 +87,13 @@ function add([title, src]) {
   render();
 }
 
-function front(it) { it.z = ++z; it.el.style.zIndex = it.z; }
+function select(it) {
+  sel = it;
+  for (const i of items) i.el.classList.toggle('sel', i === it);
+  const f = document.activeElement;
+  if (it && f.tagName === 'IFRAME' && !it.el.contains(f)) f.blur();
+}
+function front(it) { it.z = ++z; it.el.style.zIndex = it.z; select(it); }
 function close(it) { it.el.remove(); items = items.filter(i => i !== it); render(); }
 const docked = side => items.find(i => i.mode === 'dock' && i.side === side);
 
@@ -99,7 +107,7 @@ function render() {
   for (const it of items) {
     const m = it.peek ? it.prev : it.mode;
     const s = it.el.style;
-    it.el.className = `panel ${m} ${it.side || ''}`;
+    it.el.className = `panel ${m === 'tab' ? 'page' : m} ${it.side || ''} ${it === sel ? 'sel' : ''}`;
     s.visibility = m === 'min' || (m === 'tab' && it.id !== active) ? 'hidden' : 'visible';
     let box;
     if (m === 'tab' || (m === 'min' && it.prev === 'tab')) box = [l, 40, innerWidth - l - r, innerHeight - 40];
@@ -121,25 +129,27 @@ function render() {
 
 function drag(onMove, onUp) {
   document.body.classList.add('busy');
-  const up = e => {
+  const stop = () => {
     removeEventListener('pointermove', onMove);
     removeEventListener('pointerup', up);
     removeEventListener('pointercancel', up);
     document.body.classList.remove('busy');
-    onUp?.(e);
   };
+  const up = e => { stop(); onUp?.(e); };
   addEventListener('pointermove', onMove);
   addEventListener('pointerup', up);
   addEventListener('pointercancel', up);
+  return stop;
 }
 
 /* タブ: 横で入れ替え、縦でウィンドウ化 */
-function dragTab(it, e) {
+function dragTab(it, e, fromWindow) {
   e.preventDefault();
   active = it.id;
+  select(null);
   render();
-  const x0 = e.clientX;
-  let ghost;
+  const x0 = fromWindow ? -999 : e.clientX;
+  let ghost, stop;
   const end = () => { ghost?.remove(); it.dragging = false; render(); };
   const onMove = ev => {
     if (ev.clientY > 70) {
@@ -172,31 +182,30 @@ function dragTab(it, e) {
     }
     render();
   };
-  const up = () => { stop(); end(); };
-  const stop = () => {
-    removeEventListener('pointermove', onMove);
-    removeEventListener('pointerup', up);
-    removeEventListener('pointercancel', up);
-    document.body.classList.remove('busy');
-  };
-  document.body.classList.add('busy');
-  addEventListener('pointermove', onMove);
-  addEventListener('pointerup', up);
-  addEventListener('pointercancel', up);
+  stop = drag(onMove, end);
+  if (fromWindow) onMove(e);
 }
 
 /* ウィンドウ移動と左右端への固定 */
 function move(it, e) {
   e.preventDefault();
   const x0 = e.clientX, y0 = e.clientY;
-  let dx = x0 - it.x, dy = y0 - it.y, side = null;
-  drag(ev => {
+  let dx = x0 - it.x, dy = y0 - it.y, side = null, below = y0 > 40, stop;
+  stop = drag(ev => {
     if (it.mode === 'dock') {
       if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return;
       it.mode = 'window';
       it.side = '';
       dx = it.w / 2;
       dy = 16;
+    }
+    if (ev.clientY > 40) below = true;
+    else if (below && ev.clientX >= bar.offsetLeft && ev.clientX <= bar.offsetLeft + bar.offsetWidth) {
+      stop();
+      snap.hidden = true;
+      Object.assign(it, {mode: 'tab', side: ''});
+      dragTab(it, ev, true);
+      return;
     }
     it.x = Math.max(60 - it.w, Math.min(innerWidth - 60, ev.clientX - dx));
     it.y = Math.max(0, Math.min(innerHeight - 32, ev.clientY - dy));
@@ -278,8 +287,9 @@ function minimize(it) {
 }
 
 function peek(it, on) {
+  if (!!it.peek === on) return;
   it.peek = on;
-  if (on) front(it);
+  if (on) { it.before = sel; front(it); } else sel = it.before;
   render();
   const a = it.el.getBoundingClientRect();
   for (const o of items) {
@@ -326,10 +336,25 @@ function renderTray() {
   if (!mins.length) tray.textContent = '最小化したウィンドウはありません';
 }
 
-$('#gem').onclick = () => {
-  tray.hidden = !tray.hidden;
-  if (!tray.hidden) renderTray();
-};
+let trayTimer;
+function openTray() {
+  clearTimeout(trayTimer);
+  if (!tray.hidden || document.body.classList.contains('busy')) return;
+  tray.hidden = false;
+  renderTray();
+}
+function closeTray() {
+  trayTimer = setTimeout(() => {
+    tray.hidden = true;
+    items.filter(i => i.peek).forEach(i => peek(i, false));
+  }, 300);
+}
+for (const el of [$('#gem'), tray]) {
+  el.onmouseenter = openTray;
+  el.onmouseleave = closeTray;
+}
+$('#gem').onclick = $('#gem').onfocus = openTray;
+addEventListener('pointerdown', e => { if (!e.target.closest('#gem,#tray')) tray.hidden = true; });
 menu.replaceChildren(...TYPES.map(type => {
   const b = document.createElement('button');
   b.textContent = type[0];
@@ -352,7 +377,7 @@ setInterval(() => {
   if (f === lastFocus) return;
   lastFocus = f;
   const it = items.find(i => i.el.contains(f) && f.tagName === 'IFRAME');
-  if (it && it.mode !== 'tab') front(it);
+  if (it) it.mode === 'tab' ? select(null) : front(it);
 }, 150);
 addEventListener('resize', render);
 
